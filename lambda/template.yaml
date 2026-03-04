@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: OutBounce Email Verification Lambda
+
+Globals:
+  Function:
+    Timeout: 30
+    Runtime: nodejs20.x
+    MemorySize: 256
+
+Resources:
+  VerifyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: outbounce-smtp-verifier
+      Handler: dist/handler.handler
+      Description: Email verification engine (syntax, disposable, DNS, role-based)
+      Policies:
+        - AWSLambdaBasicExecutionRole
+      Events:
+        VerifyApi:
+          Type: Api
+          Properties:
+            Path: /verify
+            Method: post
+        BatchVerifyApi:
+          Type: Api
+          Properties:
+            Path: /verify/batch
+            Method: post
+
+  # EC2 instance for SMTP verification (port 25)
+  # Uncomment when ready to add SMTP verification
+  #
+  # SmtpVerifierInstance:
+  #   Type: AWS::EC2::Instance
+  #   Properties:
+  #     InstanceType: t3.micro
+  #     ImageId: ami-0c02fb55956c7d316  # Amazon Linux 2023
+  #     SecurityGroups:
+  #       - !Ref SmtpSecurityGroup
+  #     UserData:
+  #       Fn::Base64: |
+  #         #!/bin/bash
+  #         yum update -y
+  #         curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+  #         yum install -y nodejs
+  #
+  # SmtpSecurityGroup:
+  #   Type: AWS::EC2::SecurityGroup
+  #   Properties:
+  #     GroupDescription: Allow SMTP outbound
+  #     SecurityGroupEgress:
+  #       - IpProtocol: tcp
+  #         FromPort: 25
+  #         ToPort: 25
+  #         CidrIp: 0.0.0.0/0
+  #       - IpProtocol: tcp
+  #         FromPort: 443
+  #         ToPort: 443
+  #         CidrIp: 0.0.0.0/0
+
+Outputs:
+  VerifyApi:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/verify"
+  VerifyFunction:
+    Description: Lambda Function ARN
+    Value: !GetAtt VerifyFunction.Arn

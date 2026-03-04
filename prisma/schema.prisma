@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String   @id @default(uuid())
+  hubspotPortalId   String   @unique @map("hubspot_portal_id")
+  hubspotDomain     String?  @map("hubspot_domain")
+  accessToken       String   @map("access_token")
+  refreshToken      String   @map("refresh_token")
+  tokenExpiresAt    DateTime @map("token_expires_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  jobs VerificationJob[]
+
+  @@map("users")
+}
+
+model VerificationJob {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  totalContacts   Int      @map("total_contacts")
+  processed       Int      @default(0)
+  validCount      Int      @default(0) @map("valid_count")
+  invalidCount    Int      @default(0) @map("invalid_count")
+  disposableCount Int      @default(0) @map("disposable_count")
+  catchAllCount   Int      @default(0) @map("catch_all_count")
+  unknownCount    Int      @default(0) @map("unknown_count")
+  riskyCount      Int      @default(0) @map("risky_count")
+  hubspotListId   String?  @map("hubspot_list_id")
+  hubspotListName String?  @map("hubspot_list_name")
+  skippedCount    Int      @default(0) @map("skipped_count")
+  status          String   @default("pending") // pending, processing, completed, failed
+  error           String?
+  startedAt       DateTime? @map("started_at")
+  completedAt     DateTime? @map("completed_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  results VerificationResult[]
+
+  @@map("verification_jobs")
+}
+
+model VerificationResult {
+  id             String   @id @default(uuid())
+  jobId          String   @map("job_id")
+  contactId      String   @map("contact_id") // HubSpot contact ID
+  email          String
+  result         String   // valid, invalid, disposable, catch_all, unknown, risky
+  confidence     Int
+  subStatus      String?  @map("sub_status")
+  isFreeProvider Boolean  @default(false) @map("is_free_provider")
+  isRoleBased    Boolean  @default(false) @map("is_role_based")
+  isCatchAll     Boolean  @default(false) @map("is_catch_all")
+  isDisposable   Boolean  @default(false) @map("is_disposable")
+  mxFound        Boolean  @default(false) @map("mx_found")
+  mxRecord       String?  @map("mx_record")
+  smtpProvider   String?  @map("smtp_provider")
+  suggestion     String?
+  syncedToHubspot Boolean @default(false) @map("synced_to_hubspot")
+  verifiedAt     DateTime @default(now()) @map("verified_at")
+
+  job VerificationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([email])
+  @@map("verification_results")
+}
