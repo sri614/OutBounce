@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, FormEvent } from "react";
 import {
   CheckCircle2,
   XCircle,
@@ -8,6 +8,8 @@ import {
   HelpCircle,
   Trash2,
   Shield,
+  Search,
+  Mail,
 } from "lucide-react";
 
 interface Job {
@@ -26,9 +28,40 @@ interface Job {
   hubspotListName: string | null;
 }
 
+interface TestResult {
+  email: string;
+  result: string;
+  confidence: number;
+  subStatus: string | null;
+  isFreeProvider: boolean;
+  isRoleBased: boolean;
+  isCatchAll: boolean;
+  isDisposable: boolean;
+  mxFound: boolean;
+  mxRecord: string | null;
+  smtpProvider: string | null;
+  suggestion: string | null;
+  verifiedAt: string;
+}
+
+const statusStyles: Record<string, string> = {
+  valid: "bg-green-100 text-green-800",
+  invalid: "bg-red-100 text-red-800",
+  disposable: "bg-orange-100 text-orange-800",
+  catch_all: "bg-blue-100 text-blue-800",
+  risky: "bg-yellow-100 text-yellow-800",
+  unknown: "bg-gray-100 text-gray-800",
+};
+
 export default function DashboardPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Quick test state
+  const [testEmail, setTestEmail] = useState("");
+  const [testLoading, setTestLoading] = useState(false);
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/verify/status")
@@ -39,6 +72,35 @@ export default function DashboardPage() {
       })
       .catch(() => setLoading(false));
   }, []);
+
+  const handleTestVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!testEmail.trim()) return;
+
+    setTestLoading(true);
+    setTestResult(null);
+    setTestError(null);
+
+    try {
+      const res = await fetch("/api/verify/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: testEmail.trim() }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Verification failed");
+      }
+
+      const data = await res.json();
+      setTestResult(data);
+    } catch (err) {
+      setTestError(err instanceof Error ? err.message : "Verification failed");
+    } finally {
+      setTestLoading(false);
+    }
+  };
 
   const latestJob = jobs[0];
 
@@ -104,6 +166,161 @@ export default function DashboardPage() {
         <p className="text-gray-600">
           Overview of your email verification results
         </p>
+      </div>
+
+      {/* Quick Email Test */}
+      <div className="mb-8 rounded-xl border bg-white p-6">
+        <div className="mb-4 flex items-center gap-2">
+          <Mail className="h-5 w-5 text-blue-600" />
+          <h2 className="text-lg font-semibold text-gray-900">
+            Quick Email Test
+          </h2>
+        </div>
+        <form onSubmit={handleTestVerify} className="flex gap-3">
+          <input
+            type="email"
+            value={testEmail}
+            onChange={(e) => setTestEmail(e.target.value)}
+            placeholder="Enter an email address to verify..."
+            className="flex-1 rounded-lg border bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            disabled={testLoading}
+          />
+          <button
+            type="submit"
+            disabled={testLoading || !testEmail.trim()}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition disabled:opacity-50"
+          >
+            {testLoading ? (
+              <>
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                Verifying...
+              </>
+            ) : (
+              <>
+                <Search className="h-4 w-4" />
+                Verify
+              </>
+            )}
+          </button>
+        </form>
+
+        {/* Error */}
+        {testError && (
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {testError}
+          </div>
+        )}
+
+        {/* Result */}
+        {testResult && (
+          <div className="mt-4 rounded-lg border bg-gray-50 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="font-medium text-gray-900">
+                  {testResult.email}
+                </span>
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    statusStyles[testResult.result] || statusStyles.unknown
+                  }`}
+                >
+                  {testResult.result.replace("_", "-")}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="h-2 w-20 overflow-hidden rounded-full bg-gray-200">
+                  <div
+                    className={`h-full rounded-full ${
+                      testResult.confidence >= 80
+                        ? "bg-green-500"
+                        : testResult.confidence >= 50
+                          ? "bg-yellow-500"
+                          : "bg-red-500"
+                    }`}
+                    style={{ width: `${testResult.confidence}%` }}
+                  />
+                </div>
+                <span className="text-sm font-medium text-gray-600">
+                  {testResult.confidence}%
+                </span>
+              </div>
+            </div>
+
+            {testResult.subStatus && (
+              <p className="mb-3 text-sm text-gray-500">
+                Sub-status:{" "}
+                <span className="font-medium text-gray-700">
+                  {testResult.subStatus.replace(/_/g, " ")}
+                </span>
+              </p>
+            )}
+
+            <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex justify-between">
+                <span className="text-gray-500">MX Record</span>
+                <span className="font-medium text-gray-900">
+                  {testResult.mxFound ? (
+                    <span className="text-green-600">
+                      {testResult.mxRecord || "Found"}
+                    </span>
+                  ) : (
+                    <span className="text-red-600">Not found</span>
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">SMTP Provider</span>
+                <span className="font-medium text-gray-900">
+                  {testResult.smtpProvider || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Catch-All</span>
+                <span className="font-medium text-gray-900">
+                  {testResult.isCatchAll ? (
+                    <span className="text-yellow-600">Yes</span>
+                  ) : (
+                    "No"
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Free Provider</span>
+                <span className="font-medium text-gray-900">
+                  {testResult.isFreeProvider ? "Yes" : "No"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Role-Based</span>
+                <span className="font-medium text-gray-900">
+                  {testResult.isRoleBased ? (
+                    <span className="text-yellow-600">Yes</span>
+                  ) : (
+                    "No"
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Disposable</span>
+                <span className="font-medium text-gray-900">
+                  {testResult.isDisposable ? (
+                    <span className="text-red-600">Yes</span>
+                  ) : (
+                    "No"
+                  )}
+                </span>
+              </div>
+              {testResult.suggestion && (
+                <div className="flex justify-between sm:col-span-2 lg:col-span-3">
+                  <span className="text-gray-500">Suggestion</span>
+                  <span className="font-medium text-blue-600">
+                    Did you mean {testResult.suggestion}?
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {!latestJob ? (
